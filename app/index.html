@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Demo dApp</title>
+  </head>
+  <body>
+    <h1>Demo dApp</h1>
+    <p>
+      A tiny page that talks to an injected EIP-1193 wallet (window.ethereum). It exists only to be
+      tested.
+    </p>
+
+    <button id="connect">Connect wallet</button>
+    <button id="switch" hidden>Switch to Sepolia</button>
+    <button id="send" hidden>Send 0.01 ETH</button>
+
+    <p id="account"></p>
+    <p id="network"></p>
+    <p id="status" role="status"></p>
+
+    <script>
+      const SEPOLIA = '0xaa36a7'; // chain ID 11155111
+      const RECIPIENT = '0x000000000000000000000000000000000000dEaD';
+      const AMOUNT = 10n ** 16n; // 0.01 ETH in wei
+      const GAS_LIMIT = 21000n;
+
+      const $ = (id) => document.getElementById(id);
+      const setStatus = (text) => ($('status').textContent = text);
+      let account = null;
+
+      function showNetwork(chainId) {
+        const ok = chainId === SEPOLIA;
+        $('network').textContent = ok ? 'Network: Sepolia' : `Wrong network (${chainId})`;
+        $('switch').hidden = ok;
+        $('send').hidden = !ok || !account;
+      }
+
+      $('connect').addEventListener('click', async () => {
+        if (!window.ethereum) return setStatus('No wallet found. Install MetaMask.');
+        try {
+          const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+          account = accounts[0];
+          $('account').textContent = `Connected: ${account}`;
+          showNetwork(await window.ethereum.request({ method: 'eth_chainId' }));
+          setStatus('');
+        } catch (err) {
+          setStatus(err.code === 4001 ? 'Connection rejected' : `Error: ${err.message}`);
+        }
+      });
+
+      $('switch').addEventListener('click', async () => {
+        try {
+          await window.ethereum.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: SEPOLIA }],
+          });
+          showNetwork(await window.ethereum.request({ method: 'eth_chainId' }));
+        } catch (err) {
+          setStatus(err.code === 4001 ? 'Network switch rejected' : `Error: ${err.message}`);
+        }
+      });
+
+      $('send').addEventListener('click', async () => {
+        try {
+          const balance = BigInt(
+            await window.ethereum.request({
+              method: 'eth_getBalance',
+              params: [account, 'latest'],
+            }),
+          );
+          const gasPrice = BigInt(await window.ethereum.request({ method: 'eth_gasPrice' }));
+          if (balance < AMOUNT + GAS_LIMIT * gasPrice) return setStatus('Insufficient ETH for gas');
+          setStatus('Waiting for signature...');
+          const txHash = await window.ethereum.request({
+            method: 'eth_sendTransaction',
+            params: [{ from: account, to: RECIPIENT, value: '0x' + AMOUNT.toString(16) }],
+          });
+          setStatus(`Transaction sent: ${txHash}`);
+        } catch (err) {
+          setStatus(err.code === 4001 ? 'Transaction rejected' : `Error: ${err.message}`);
+        }
+      });
+    </script>
+  </body>
+</html>
